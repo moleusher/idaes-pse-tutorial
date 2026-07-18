@@ -31,12 +31,12 @@ def heat_capacity_flow(model: Any, z: Any) -> Any:
 
 
 def jacket_heat_per_length(model: Any, z: Any) -> Any:
-    """Return jacket heat added to process, W/m (negative for cooling)."""
-    return (
-        -model.heat_transfer_coefficient
-        * model.perimeter
-        * (model.temperature[z] - model.jacket_temperature)
-    )
+    """Return jacket heat added to process, W/m (negative for cooling).
+
+    Uses the per-length cooling Expression already stored on the model so that
+    reporting and energy-balance contributions are computed from the same source.
+    """
+    return model.q_per_length[z]
 
 
 def energy_balance_rhs(model: Any, z: Any) -> Any:

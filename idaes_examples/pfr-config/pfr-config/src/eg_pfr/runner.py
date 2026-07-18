@@ -7,7 +7,7 @@ from .discretization import discretize
 from .initialization import initialize_profiles
 from .model import build_model
 from .solver import solve_model
-from .validation import assert_reference, extract_result
+from .validation import assert_reference, check_stoichiometry, extract_result
 
 
 def run_benchmark(config: BenchmarkConfig):
@@ -18,4 +18,5 @@ def run_benchmark(config: BenchmarkConfig):
     result = extract_result(model)
     if config.target_conversion is not None:
         assert_reference(result, config.target_conversion)
+        check_stoichiometry(result)
     return model, result

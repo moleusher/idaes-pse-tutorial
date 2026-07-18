@@ -35,6 +35,8 @@ class ThermalConfig:
     mode: str = "isothermal"
     jacket_temperature_K: float = 298.15
     heat_transfer_coefficient_W_m2_K: float = 0.0
+    calibrate_U: bool = False
+    U_bounds_W_m2_K: tuple[float, float] = (1.0, 1e6)
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,7 @@ class BenchmarkConfig:
     )
     solver: SolverConfig = field(default_factory=SolverConfig)
     target_conversion: float | None = 0.90
+    target_cooling_MJ: float | None = None
     constant_density: bool = True
 
 
@@ -102,5 +105,6 @@ def load_config(path: str | Path) -> BenchmarkConfig:
         ),
         solver=SolverConfig(**solver_data) if solver_data else defaults.solver,
         target_conversion=data.get("target_conversion", defaults.target_conversion),
+        target_cooling_MJ=data.get("target_cooling_MJ", defaults.target_cooling_MJ),
         constant_density=data.get("constant_density", defaults.constant_density),
     )

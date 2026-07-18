@@ -4,16 +4,16 @@ overview: 固定夹套温度 T_j=298.15 K，仅反标定等效 U_ht，使 Pure-P
 todos:
   - id: audit-duty-semantics
     content: 核实 IDAES heat_duty[z] 定义与 -25.443 指标的单位和离散语义
-    status: pending
+    status: done
   - id: implement-calibration
     content: 实现固定 Tj、反标定 U_ht 的配置、模型、目标和编排模块
-    status: pending
+    status: done
   - id: solve-validate
     content: 启用 IPOPT，运行标定、网格独立性与测试验证
-    status: pending
+    status: done
   - id: document-calibration
     content: 回写标定结果、残差和适用限制到 workspace 文档与 config
-    status: pending
+    status: done
 isProject: false
 ---
 
@@ -62,3 +62,28 @@ isProject: false
 - 质量/化学计量守恒继续通过，夹套热流在冷却工况下符号一致。
 - nfe 加密后标定值稳定；所有单元测试通过。
 - 若单一 U 无法同时满足 X 和 Q，明确报告不可辨识/模型结构误差，不通过调整动力学或密度常数掩盖差异。
+
+## 标定结果（2026-07-18）
+
+| 指标 | 值 |
+|------|-----|
+| U_ht | **1011.90 W/(m²·K)** |
+| X_EO | 0.900000 (误差 < 1e-12) ✓ |
+| T_out | 354.06 K |
+| T_max | 367.86 K |
+| Q_phys (物理积分) | -1.286 MJ |
+| Q_idaes (节点求和) | -2.573 MJ |
+| IDAES 原始目标 | -25.443 MJ |
+| 网格稳定性 nfe=20→40→80 | U 变化 < 0.001% ✓ |
+| 测试 | 14/14 passed ✓ |
+
+### 热负荷语义审计
+
+- IDAES `heat_duty` 单位：**J/s (W)**，来源：Notebook cell 20/31
+- IDAES 指标 `-25.443`：`sum(heat_duty[0,x])/1e6`，**节点离散求和**（非物理积分），依赖于 FD BACKWARD 20 FE 网格
+- Pure-Pyomo `Q_phys`：`∫₀ᴸ q'(z)dz` 梯形规则，**网格无关物理积分**
+- 两者定义不同，不可直接比较
+
+### 可辨识性结论
+
+单一 `U_ht` 可满足 `X_EO=0.90`（方问题，唯一解），但无法同时匹配 IDAES 的 `-25.443` 冷却指标。IDAES notebook 中 `heat_duty` 为自由优化变量（仅约束 ≤0），不服从 `U·P·(T-Tj)` 物理模型。要同时匹配 X 和 Q 需引入多段夹套温度或额外自由度，已超出当前标定范围。

@@ -63,14 +63,35 @@ def build_model(config: BenchmarkConfig) -> ConcreteModel:
 
     # Equivalent circular perimeter is only used by jacket mode.
     model.perimeter = Expression(expr=2.0 * (pi * model.area) ** 0.5)
-    model.heat_transfer_coefficient = Param(
-        initialize=config.thermal.heat_transfer_coefficient_W_m2_K,
-        mutable=True,
-    )
+
+    _calibrate = config.thermal.mode != "isothermal" and config.thermal.calibrate_U
+    if _calibrate:
+        U_lo, U_hi = config.thermal.U_bounds_W_m2_K
+        model.heat_transfer_coefficient = Var(
+            domain=NonNegativeReals,
+            bounds=(U_lo, U_hi),
+            initialize=config.thermal.heat_transfer_coefficient_W_m2_K
+            or (U_lo + U_hi) / 2,
+        )
+    else:
+        model.heat_transfer_coefficient = Param(
+            initialize=config.thermal.heat_transfer_coefficient_W_m2_K,
+            mutable=True,
+        )
     model.jacket_temperature = Param(
         initialize=config.thermal.jacket_temperature_K,
         mutable=True,
     )
+
+    # Per-length cooling power at each z-point (negative → cooling).
+    def _q_per_length(m, z):
+        return (
+            -m.heat_transfer_coefficient
+            * m.perimeter
+            * (m.temperature[z] - m.jacket_temperature)
+        )
+
+    model.q_per_length = Expression(model.z, rule=_q_per_length)
 
     model.total_flow = Expression(
         model.z,
@@ -127,5 +148,36 @@ def build_model(config: BenchmarkConfig) -> ConcreteModel:
         @model.Constraint()
         def target_conversion_constraint(m):
             return m.conversion == config.target_conversion
+
+    # --- cooling-load reporting (populated after discretization) ---
+    def _cooling_idaes_sum(m):
+        """IDAES-style nodal sum of heat_duty (J/s → MJ after scaling).
+
+        NOTE: This is a grid-dependent quantity that matches the IDAES
+        ``sum(heat_duty[0,x] for x in length_domain)`` convention.
+        ``q_per_length`` is in W/m, so multiply by segment length.
+        """
+        z_pts = sorted(m.z)
+        dz = float(config.geometry.length_m) / (len(z_pts) - 1) if len(z_pts) > 1 else 1.0
+        return sum(m.q_per_length[zz] for zz in m.z) * dz / 1e6  # MJ
+
+    model.cooling_idaes_MJ = Expression(rule=_cooling_idaes_sum)
+
+    def _cooling_physical_integral(m):
+        """Trapezoidal-rule integral of q_per_length along z (W → MJ)."""
+        z_pts = sorted(m.z)
+        total = 0.0
+        for i in range(len(z_pts) - 1):
+            dz = z_pts[i + 1] - z_pts[i]
+            q_avg = 0.5 * (m.q_per_length[z_pts[i]] + m.q_per_length[z_pts[i + 1]])
+            total += q_avg * dz
+        return total / 1e6  # MJ
+
+    model.cooling_physical_MJ = Expression(rule=_cooling_physical_integral)
+
+    def _U_ht_value(m):
+        return m.heat_transfer_coefficient
+
+    model.U_ht_W_m2_K = Expression(rule=_U_ht_value)
 
     return model
