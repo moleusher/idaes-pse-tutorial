@@ -6,11 +6,32 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 过程系统工程 (PSE) 案例库 — 积累和测试化学反应工程与聚合反应工程的建模、模拟、优化（稳态/动态）、参数估计和状态估计案例，最终形成完善全面的过程系统工程案例集合。
 
-## Tool stack
+## Runtime environment
 
-- **Modeling & Optimization:** Pyomo (pyomo.dae for DAE systems), IDAES, GEKKO
-- **Numerical:** SciPy, IPOPT (NLP solver; must be on `PATH`)
-- **Testing:** pytest
+专用 conda 环境 `pse`，所有二进制在此目录：
+
+```
+/home/admin/miniconda3/envs/pse/bin/
+```
+
+| Tool | Path |
+|------|------|
+| Python | `/home/admin/miniconda3/envs/pse/bin/python` |
+| IPOPT | `/home/admin/miniconda3/envs/pse/bin/ipopt` |
+| pytest | `/home/admin/miniconda3/envs/pse/bin/pytest` |
+
+**运行命令模板：**
+
+```bash
+# 测试
+PYTHONPATH=src /home/admin/miniconda3/envs/pse/bin/python -m pytest -v
+
+# 运行案例
+PYTHONPATH=src /home/admin/miniconda3/envs/pse/bin/python -m eg_pfr.cli --config configs/isothermal_reference.yaml
+```
+
+或在交互终端 `conda activate pse` 后直接用短命令。
+后续案例将按需追加：GEKKO, IDAES, KIPET, SciPy 等。
 
 ## Project structure
 
