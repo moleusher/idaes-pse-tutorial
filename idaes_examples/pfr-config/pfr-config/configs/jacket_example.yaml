@@ -1,5 +1,4 @@
-# Demonstration only: U and Tj are not specified by the IDAES source.
-# Set target_conversion: null for forward simulation with fixed area.
+# Forward simulation with calibrated U — should yield X_EO ≈ 0.90.
 feed:
   flow_mol_s:
     EO: 58.0
@@ -17,7 +16,7 @@ geometry:
 thermal:
   mode: jacket
   jacket_temperature_K: 298.15
-  heat_transfer_coefficient_W_m2_K: 100.0
+  heat_transfer_coefficient_W_m2_K: 1011.9
 
 discretization:
   method: ocfe

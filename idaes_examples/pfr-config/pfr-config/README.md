@@ -16,42 +16,61 @@ contains no IDAES imports.
 | `initialization.py` | Initial profiles |
 | `solver.py` | IPOPT adapter |
 | `validation.py` | Result extraction and benchmark checks |
-| `runner.py` | Module composition |
+| `calibration.py` | Jacket U calibration orchestration |
+| `runner.py` | Forward/design simulation composition |
 | `cli.py` | Command-line interface |
 
-## Install and test
+## Environment
 
-```powershell
-cd E:\projects\pfr-config
-python -m pip install -e ".[test]"
-pytest
+Conda env `pse`: `/home/admin/miniconda3/envs/pse/bin/`
+
+```bash
+conda activate pse
+# or
+export PATH="/home/admin/miniconda3/envs/pse/bin:$PATH"
 ```
 
-IPOPT must be installed separately and available on `PATH`.
+IPOPT 3.14.19 included.
+
+## Test
+
+```bash
+PYTHONPATH=src python -m pytest -v   # 14 tests
+```
 
 ## Run
 
-```powershell
-eg-pfr --config configs/isothermal_reference.yaml
+Three modes via `cli.py`:
+
+```bash
+# 1. Isothermal design: fix X=0.90, solve for cross-section area
+PYTHONPATH=src python -m eg_pfr.cli --config configs/isothermal_reference.yaml
+
+# 2. Jacket forward simulation: fix U, Tj, A → compute X and T(z)
+PYTHONPATH=src python -m eg_pfr.cli --config configs/jacket_example.yaml
+
+# 3. Jacket U calibration: fix X=0.90, Tj, A → solve for U_ht
+PYTHONPATH=src python -m eg_pfr.cli --calibrate --config configs/jacket_calibration.yaml
 ```
 
-The isothermal reference solves for cross-sectional area at:
+| Config | Mode | U (W/m²·K) | T_j (K) | A (m²) | X target |
+|--------|------|------------|---------|--------|----------|
+| `isothermal_reference.yaml` | isothermal | — | — | free | 0.90 |
+| `jacket_example.yaml` | jacket | 100 (fixed) | 298.15 | 2.7874 | free |
+| `jacket_calibration.yaml` | jacket+calibrate | **1011.9** (solved) | 298.15 | 2.7874 | 0.90 |
 
-- `z ∈ [0, 5.0] m`
-- `T = 328.15 K`
-- `X_EO(L) = 0.90`
-- OCFE (`nfe=20`, `ncp=3`, Lagrange–Radau)
+## Calibration results
 
-`configs/jacket_example.yaml` demonstrates the explicit `U(T-Tj)` energy model.
-Its `U` and `Tj` are illustrative because the IDAES tutorial uses a free
-`heat_duty[z]` profile and does not publish jacket coefficients.
+`U_ht = 1011.90 W/(m²·K)` satisfies `X_EO = 0.90` with `T_j = 298.15 K`,
+`L = 5.0 m`, `A = 2.7874 m²`. Grid-independent across nfe=20/40/80.
+14 tests pass.
+
+The IDAES cooling target `−25.443 MJ` (nodal sum of free `heat_duty`) is
+not simultaneously achievable with a single physical U. See the calibration
+plan for the full audit.
 
 ## Source traceability
 
-Scientific source files are archived under:
-
-`E:\obsidian\.raw\notebooklm\idaes_eg_pfr\`
-
-The case specification and schema-filled config are documented under:
-
-`E:\obsidian\wiki\workspace\pfr-config\`
+IDAES source files archived under `idaes_plug_flow_reactor_doc/`:
+`plug_flow_reactor_doc.ipynb`, `plug_flow_reactor_testing.ipynb`,
+`egprod_ideal.py`, `egprod_reaction.py`, `egprod_flowsheet.png`.
