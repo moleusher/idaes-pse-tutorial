@@ -1,0 +1,606 @@
+# =============================================================================
+# reaction_config.yaml — Ethylene Glycol PFR benchmark (IDAES → Pure Pyomo)
+# Schema contract: reaction_system_config_schema_v0.3.0 (filled instance)
+# Case doc: wiki/workspace/pfr-config/case_specification.md
+# Raw sources: .raw/notebooklm/idaes_eg_pfr/{egprod_ideal,egprod_reaction,*.ipynb}
+# Generated: 2026-07-18
+# =============================================================================
+# Target runtime: Pure Pyomo (pyomo.dae + IPOPT), NO IDAES core.
+# Math: 1D ideal-ivp PFR, z∈[0,5.0], OCFE Lagrange-Radau, mole-flow states.
+# Physics: two-way non-isothermal, constant density, no ΔP, no axial dispersion.
+# Polymer fields: degraded (moments empty; gel/glass none; f = not_applicable).
+# Primary validation: X_EO(z=L) = 0.90 (IDAES pytest), NOT 91.7%.
+# =============================================================================
+
+meta:
+  paper_id: "eg-fogler-idaes2021"
+  title: "Flowsheet Plug Flow Reactor (PFR) Simulation and Optimization of Ethylene Glycol Production"
+  authors:
+    - "Brandon Paul"
+    - "IDAES examples-pse"
+    - "Fogler H.S. (source problem)"
+  year: 2021
+  doi: null
+  domain: "liquid-eg-hydrolysis"
+  reactor_type: "pfr"
+  notes: >
+    Port of IDAES EG PFR tutorial to pure Pyomo. Kinetics/thermo numbers are
+    exact copies from egprod_reaction.py / egprod_ideal.py. Optimization
+    geometry from plug_flow_reactor_testing.ipynb asserts (L=5.000 m,
+    A=2.7874 m², X=0.90). Negative Arrhenius Ea is intentional — do not flip sign.
+
+physics:
+  radial_gradients: false
+  axial_dispersion: false
+  energy_balance: "non_isothermal"
+  algebraic_constraints: false
+  volume_contraction: false
+  pressure_drop: false
+  density_model: "constant"
+
+geometry:
+  L: 5.0
+  d: 1.883
+  A_cross: 2.7874
+  wall_thickness: null
+  wall_material: null
+  roughness: 0.0
+  orientation: "horizontal"
+  # notes: d = 2*sqrt(A_cross/pi); A_cross from IDAES opt assert 2.7874 m²
+
+mixer_configuration:
+  mixer_zones:
+    - type: "none"
+      z_start: 0.0
+      z_end: 5.0
+      d_t: 1.883
+      d_h: 1.883
+      porosity: 1.0
+      K_gamma: 8.0
+      NeRe: 32.0
+      specific_heat_area: null
+
+thermal_configuration:
+  # IDAES uses free heat_duty[z] ≤ 0. Pure-Pyomo jacket form must be calibrated
+  # so integrated duty matches Σ heat_duty ≈ -25.443e6 (notebook MJ print scale)
+  # while X_EO(L)=0.90. U_ht / T_j below are placeholders until calibration.
+  wall_heat_transfer_coefficient: null
+  ambient_temperature: 25.0
+  jacket_zones:
+    - z_start: 0.0
+      z_end: 5.0
+      T_j: null
+      K_vol: null
+      medium: "water"
+  notes: >
+    Mechanics: q'(z) = -U_ht*(4/d)*(T-T_j)*A_cross OR -K_vol*(T-T_j)*A_cross.
+    Calibrate (U_ht, T_j) or (K_vol, T_j) against IDAES optimum duty/conversion.
+
+transport_properties:
+  D_ax: 0.0
+  Pe_z: null
+  diffusion_model_type: "molecular_only"
+  radial_diffusion_coefficient: null
+  thermal_diffusivity: null
+
+rheology:
+  rheology_model_type: "L0_newtonian_constant"
+  viscosity_correlation_name: null
+  zero_shear_viscosity_params: null
+  non_newtonian_model: "none"
+  non_newtonian_params: null
+  entanglement_M_w: null
+
+mixing_regime:
+  mixing_type: "radial_forced"
+  t_i_s_equivalent_n: null
+  rtd_model: "axial_dispersion"
+  pdi_broadening_expected: false
+  notes: "Ideal PFR assumption (empty tube modeled as plug flow; no RTD broadening)."
+
+model_structure:
+  model_variant: "ideal-ivp"
+  equation_form: "ode"
+  solver_category: "ode"
+  boundary_condition_class: "ivp"
+  independent_variable: "axial"
+  state_variable_basis: "mole_flow"
+  coupling_strength: "two_way"
+  notes: >
+    Global NLP via pyomo.dae OCFE (Lagrange-Radau) + IPOPT — not scipy IVP march.
+    solver_category kept as 'ode' for equation type; numerical_strategy below
+    specifies IPOPT/OCFE.
+
+reaction_system:
+  monomers:
+    - key: "EO"
+      name: "Ethylene oxide"
+      formula: "C2H4O"
+      molecular_weight: 44.054
+      purity: null
+      density: null
+      cas_number: "75-21-8"
+      source: "egprod_ideal.py mw=(44.054E-3 kg/mol)"
+    - key: "H2O"
+      name: "Water"
+      formula: "H2O"
+      molecular_weight: 18.015
+      purity: null
+      density: null
+      cas_number: "7732-18-5"
+      source: "egprod_ideal.py mw=(18.015E-3 kg/mol)"
+    - key: "EG"
+      name: "Ethylene glycol"
+      formula: "C2H6O2"
+      molecular_weight: 62.069
+      purity: null
+      density: null
+      cas_number: "107-21-1"
+      source: "egprod_ideal.py mw=(62.069E-3 kg/mol)"
+  initiators: []
+  solvents: []
+  catalysts:
+    - key: "H2SO4"
+      name: "Sulfuric acid"
+      type: "acid"
+      formula: "H2SO4"
+      molecular_weight: 98.078
+      source: "egprod_ideal.py; stoich 0 in R1 (catalyst)"
+  additives: []
+  impurities: []
+
+reaction_conditions:
+  temperature:
+    type: "temperature_profile"
+    value: null
+    unit: "K"
+    heating_period: null
+    source: "PFR inlet from H101; T(z) free under non-isothermal energy balance"
+    notes: "Inlet T fixed at 328.15 K for parity case; axial T profile solved."
+  pressure:
+    value: 1.0e5
+    unit: "Pa"
+    type: "pressurized"
+    source: "Feed P = 1e5 Pa; has_pressure_change=False"
+  initial_concentrations:
+    # Mole-flow basis: values are inlet molar flows F_i0 [mol/s] after mixer
+    - species_key: "EO"
+      value: 58.0
+      unit: "mol/s"
+      source: "OXIDE feed 58.0 + ACID ~0"
+    - species_key: "H2O"
+      value: 239.6
+      unit: "mol/s"
+      source: "OXIDE 39.6 + ACID 200"
+    - species_key: "H2SO4"
+      value: 0.334
+      unit: "mol/s"
+      source: "ACID feed 0.334"
+    - species_key: "EG"
+      value: 1.0e-5
+      unit: "mol/s"
+      source: "trace init for numerics"
+  volume_model:
+    type: "constant_density"
+    density_correlation: "→ intermediate_calculations.density_model / physical_constants.rho_mol_ref"
+    source: "User constraint: constant density"
+    behavior_contract:
+      requires_state_variables: []
+      requires_ode_terms: []
+      requires_mole_based_conversion: true
+      requires_mole_based_mass_balance: true
+      epsilon: 0.0
+      epsilon_source: "constant density → no shrinkage"
+      dV_dt_derivation: "N/A (PFR; A_cross fixed, U_z from F_tot/rho_mol)"
+  flow_reactor_settings:
+    feed_streams:
+      - stream_id: "mixed_pfr_inlet"
+        species:
+          - species_key: "EO"
+            concentration: null
+            concentration_unit: "mol/s"
+          - species_key: "H2O"
+            concentration: null
+            concentration_unit: "mol/s"
+          - species_key: "H2SO4"
+            concentration: null
+            concentration_unit: "mol/s"
+          - species_key: "EG"
+            concentration: null
+            concentration_unit: "mol/s"
+        flow_rate: null
+        flow_rate_unit: "mol/s"
+        is_time_dependent: false
+        time_profile_file: null
+        source: "Sum of OXIDE+ACID feeds after M101; see initial_concentrations"
+    residence_time: null
+    residence_time_unit: "s"
+    reactor_volume: 13.937
+    reactor_volume_unit: "m³"
+    mass_flow_rate: null
+    volumetric_flow_rate: null
+    superficial_velocity: null
+    recycle_ratio: 0.0
+    recycle_outlet_composition: null
+    inlet_mixing_model: "direct_feed"
+    source: "V = A_cross * L = 2.7874 * 5.0"
+  experimental_runs:
+    - run_id: "opt_X90_L5"
+      temperature_value: 328.15
+      temperature_unit: "K"
+      temperature_type: "temperature_profile"
+      initial_concentrations: []
+      t_end: null
+      t_end_unit: "s"
+      notes: "Optimization parity case: X_EO=0.90, L=5 m, A=2.7874 m²"
+    - run_id: "square_X50_isothermal"
+      temperature_value: 328.15
+      temperature_unit: "K"
+      temperature_type: "isothermal"
+      initial_concentrations: []
+      t_end: null
+      t_end_unit: "s"
+      notes: "IDAES square init: X=0.50, A≈1.1490 m², L=1 m — secondary reference only"
+
+reaction_mechanism:
+  steps:
+    - id: 1
+      name: "eo_hydrolysis"
+      category: "other"
+      equation: "$\\mathrm{C_2H_4O + H_2O \\rightarrow C_2H_6O_2}$ (H2SO4 catalyst)"
+      rate_expression: "k * C_EO"
+      rate_constant_ref: "k"
+      stoichiometry: "EO + H2O → EG"
+      is_optional: false
+      applicability_condition: null
+      source: "egprod_reaction.py rate_reactions.R1; Fogler 5e p.157-160"
+      notes: >
+        C_EO [mol/m³] = F_EO * rho_mol / F_tot under constant density.
+        Extent form in IDAES docs: r_extent = -k*V*C_EO; volumetric rate = k*C_EO.
+
+parameters:
+  rate_constants:
+    - key: "k"
+      symbol: "$k$"
+      description: "First-order (in EO) hydrolysis rate constant"
+      unit: "1/s"
+      value: null
+      value_type: "derived"
+      derived_from: "arrhenius: k = A * exp(-Ea/(R*T))"
+      reference_temperature: null
+      arrhenius:
+        A: 1.5638e-9
+        unit_A: "1/s"
+        Ea: -40961.36
+        unit_Ea: "J/mol"
+        n_exp: 0
+        source: "egprod_reaction.py parameter_data arrhenius_const / energy_activation"
+      bounds:
+        min: null
+        max: null
+      is_constant: false
+      depends_on: "temperature"
+      source: "egprod_reaction.py; Fogler k=0.331/min used to back-calculate A"
+  temperature_dependent_ratios: []
+  model_parameters: []
+  physical_constants:
+    - key: "delta_H_r"
+      symbol: "$\\Delta H_r$"
+      description: "Constant heat of reaction (exothermic)"
+      value: -48199.68
+      unit: "J/mol"
+      source: "egprod_reaction.py dh_rxn_ref"
+    - key: "R_gas"
+      symbol: "$R$"
+      description: "Gas constant"
+      value: 8.314462618
+      unit: "J/(mol·K)"
+      source: "CODATA"
+    - key: "rho_mol_ref"
+      symbol: "$\\rho_{mol}$"
+      description: "Frozen mixture molar density for constant-density path (water-like at 328.15 K)"
+      value: 55.0
+      unit: "kmol/m³"
+      source: "Approx. Perry water dens_mol at 328.15 K; refine with Ideal mixing if needed"
+    - key: "rho_mass_ref"
+      symbol: "$\\rho$"
+      description: "Corresponding mass density estimate"
+      value: 990.0
+      unit: "kg/m³"
+      source: "rho_mol_ref * MW_H2O approx; for reporting only"
+    - key: "cp_liq_EO_Perry"
+      symbol: "$c_{p,EO}^{liq}$"
+      description: "Perry liquid cp polynomial coeffs [1..5] for EO (IDAES units J/kmol/K powers)"
+      value: [144.71, -0.75887, 0.0028261, -3.064e-6, 0.0]
+      unit: "Perry-cp (see egprod_ideal.py)"
+      source: "egprod_ideal.py ethylene_oxide cp_mol_liq_comp_coeff"
+    - key: "cp_liq_H2O_Perry"
+      symbol: "$c_{p,H2O}^{liq}$"
+      description: "Perry liquid cp polynomial coeffs for water"
+      value: [276.37, -2.0901, 0.008125, -1.4116e-5, 9.3701e-9]
+      unit: "Perry-cp (see egprod_ideal.py)"
+      source: "egprod_ideal.py water cp_mol_liq_comp_coeff"
+    - key: "cp_liq_EG_Perry"
+      symbol: "$c_{p,EG}^{liq}$"
+      description: "Perry liquid cp polynomial coeffs for EG"
+      value: [35.540, 0.43678, -1.8486e-4, 0.0, 0.0]
+      unit: "Perry-cp (see egprod_ideal.py)"
+      source: "egprod_ideal.py ethylene_glycol cp_mol_liq_comp_coeff"
+    - key: "cp_liq_H2SO4_Perry"
+      symbol: "$c_{p,H2SO4}^{liq}$"
+      description: "Perry liquid cp polynomial coeffs for H2SO4"
+      value: [-202.695, 2.9994, -9.239e-3, 1.0113e-5, 0.0]
+      unit: "Perry-cp (see egprod_ideal.py)"
+      source: "egprod_ideal.py sulfuric_acid cp_mol_liq_comp_coeff"
+    - key: "A_cross"
+      symbol: "$A_c$"
+      description: "Tube cross-sectional area (optimization parity)"
+      value: 2.7874
+      unit: "m²"
+      source: "plug_flow_reactor_testing.ipynb assert ≈2.7874"
+    - key: "MW_EO"
+      symbol: "$M_{EO}$"
+      description: "Molar mass EO"
+      value: 44.054
+      unit: "g/mol"
+      source: "egprod_ideal.py"
+    - key: "MW_EG"
+      symbol: "$M_{EG}$"
+      description: "Molar mass EG"
+      value: 62.069
+      unit: "g/mol"
+      source: "egprod_ideal.py"
+
+intermediate_calculations:
+  numerical_strategy:
+    expected_stiffness: "mildly_stiff"
+    recommended_solver: "custom"
+    recommended_discretization: "ocfe"
+    n_radial_grid_points: 0
+    expected_coupling_iterations: 1
+    gel_effect_triggers_stiffness: false
+    custom_solver_spec:
+      framework: "pyomo.dae"
+      transformation: "dae.collocation"
+      scheme: "LAGRANGE-RADAU"
+      nfe_suggest: 20
+      ncp_suggest: 3
+      nlp_solver: "ipopt"
+      continuous_set: "z in [0, 5.0]"
+      source: "User engineering constraints (Pure Pyomo OCFE + IPOPT)"
+
+  conversion:
+    name: "conversion"
+    symbol: "$X_{EO}$"
+    formula: "1 - F_EO / F_EO0"
+    unit: "dimensionless"
+    source: "Mole-flow basis; matches IDAES conv_constraint"
+
+  equilibrium_conversion: null
+
+  # --- Polymer degradation: MoM not applicable ---
+  moments:
+    name: "moments"
+    live_chain_k:
+      orders: []
+      symbol_prefix: null
+      definition: "not_applicable — non-polymer liquid reaction"
+    dead_chain_k:
+      orders: []
+      symbol_prefix: null
+      definition: "not_applicable — non-polymer liquid reaction"
+    closure_method: "naturally_closed"
+    closure_applies_to: []
+    closure_justification: "No polymer chain distribution; moments unused"
+    qssa_applied: false
+    qssa_justification: "No radical moments; algebraic_constraints=false"
+    source: "Degraded for liquid EG hydrolysis benchmark"
+
+  molecular_weights:
+    name: "molecular_weights"
+    M_n:
+      formula: "not_applicable"
+      unit: "g/mol"
+    M_w:
+      formula: "not_applicable"
+      unit: "g/mol"
+    PDI:
+      formula: "not_applicable"
+      unit: "dimensionless"
+    M_n_instantaneous:
+      formula: null
+    M_w_instantaneous:
+      formula: null
+    source: "Degraded — small-molecule system"
+
+  gel_effect:
+    name: "gel_effect"
+    model_name: "none"
+    formula: null
+    intermediate_parameters: []
+    parameter_refs: []
+    validity_range: null
+    affects: []
+    source: "Degraded — no gel effect in EG hydrolysis"
+
+  glass_effect:
+    name: "glass_effect"
+    model_name: "none"
+    formula: null
+    parameter_refs: []
+    validity_range: null
+    affects: []
+    source: "Degraded — no glass effect"
+
+  initiator_efficiency:
+    name: "initiator_efficiency"
+    type: "not_applicable"
+    value: null
+    formula: null
+    parameter_refs: []
+    source: "Catalytic H2SO4; no free-radical initiator"
+
+  density_model:
+    name: "density_model"
+    type: "constant"
+    formula: "rho_mol = rho_mol_ref (frozen)"
+    parameter_refs: ["rho_mol_ref"]
+    monomer_density:
+      value: 55.0
+      unit: "kmol/m³"
+      temperature: 328.15
+    polymer_density:
+      value: null
+      unit: null
+    source: "User constant-density constraint; Perry tables retained in physical_constants for optional upgrade"
+
+reference_data:
+  figures: []
+  tables:
+    - table_id: "IDAES-opt-asserts"
+      description: "Optimization parity targets from plug_flow_reactor_testing.ipynb"
+      data_file: null
+      columns:
+        - name: "quantity"
+          unit: null
+          description: "metric name"
+        - name: "value"
+          unit: "varies"
+          description: "assert value"
+      source: "examples-pse plug_flow_reactor_testing.ipynb pytest asserts"
+  validation_variables:
+    - variable: "conversion"
+      figure_ref: null
+      table_ref: "IDAES-opt-asserts"
+      comparison_metric: "max_absolute_error"
+      target_tolerance: 0.001
+      distribution_type: null
+      target_value: 0.90
+      run_ref: "opt_X90_L5"
+      notes: "Official IDAES target X_EO=0.90; user ~91.7% not used"
+    - variable: "geometry_L"
+      figure_ref: null
+      table_ref: "IDAES-opt-asserts"
+      comparison_metric: "max_absolute_error"
+      target_tolerance: 0.001
+      distribution_type: null
+      target_value: 5.0
+      unit: "m"
+    - variable: "geometry_A_cross"
+      figure_ref: null
+      table_ref: "IDAES-opt-asserts"
+      comparison_metric: "max_absolute_error"
+      target_tolerance: 0.001
+      distribution_type: null
+      target_value: 2.7874
+      unit: "m²"
+    - variable: "heat_duty_sum_MJ_print_scale"
+      figure_ref: null
+      table_ref: "IDAES-opt-asserts"
+      comparison_metric: "relative_error"
+      target_tolerance: 0.05
+      distribution_type: null
+      target_value: -25.443
+      notes: "Optional; jacket calibration target (IDAES free heat_duty profile)"
+
+assumptions:
+  - id: "A1"
+    description: "Steady-state 1D ideal plug flow; no radial gradients"
+    type: "explicit"
+    category: "transport"
+    sensitivity: "high"
+    source: "User constraints; IDAES PFR tutorial"
+    conceptual_basis: "[[管式反应器模型分类与选择]]"
+    validity_condition: "Well-mixed radially; Pe_L ≫ 1"
+    failure_mode: "Need 2D or ADM if radial/axial dispersion significant"
+    verification_status: "verified"
+  - id: "A2"
+    description: "Axial dispersion neglected (first-order in z → IVP)"
+    type: "explicit"
+    category: "transport"
+    sensitivity: "medium"
+    source: "User constraints; physics.axial_dispersion=false"
+    conceptual_basis: "[[轴向扩散模型 (ADM)]]"
+    validity_condition: "High Pe_L liquid PFR"
+    failure_mode: "BVP with Danckwerts BCs required"
+    verification_status: "verified"
+  - id: "A3"
+    description: "Constant density / no volume contraction"
+    type: "explicit"
+    category: "thermodynamic"
+    sensitivity: "medium"
+    source: "User constraints"
+    conceptual_basis: "[[管式聚合反应器推导框架]]"
+    validity_condition: "Liquid, modest ΔT/ΔX"
+    failure_mode: "Need variable-density or mole-flow with ρ(T,x)"
+    verification_status: "verified"
+  - id: "A4"
+    description: "No pressure drop (momentum balance omitted)"
+    type: "explicit"
+    category: "transport"
+    sensitivity: "low"
+    source: "IDAES has_pressure_change=False; user constraints"
+    conceptual_basis: "[[管流流体力学基础]]"
+    validity_condition: "Low viscosity liquid, short tube ΔP negligible for kinetics"
+    failure_mode: "Add dP/dz if pump/pressure specs matter"
+    verification_status: "verified"
+  - id: "A5"
+    description: "Non-isothermal two-way coupling: rate depends on T; energy depends on r and cooling"
+    type: "explicit"
+    category: "thermal"
+    sensitivity: "high"
+    source: "User constraints; IDAES has_heat_of_reaction + has_heat_transfer"
+    conceptual_basis: "[[Heat Exchange in Flow Reactors]]"
+    validity_condition: "Exothermic hydrolysis with active cooling"
+    failure_mode: "Isothermal underpredicts/overpredicts X depending on T policy"
+    verification_status: "verified"
+  - id: "A6"
+    description: "Rate first-order in C_EO only; water and acid in excess / catalytic"
+    type: "explicit"
+    category: "kinetic"
+    sensitivity: "high"
+    source: "egprod_reaction.py reaction_order"
+    conceptual_basis: "[[CRE 算法 (Isothermal Reactor Design Algorithm)]]"
+    validity_condition: "Large water excess as in feed design"
+    failure_mode: "Need higher-order / catalytic rate law if H2O not excess"
+    verification_status: "verified"
+  - id: "A7"
+    description: "Negative activation energy retained exactly from IDAES package"
+    type: "explicit"
+    category: "kinetic"
+    sensitivity: "high"
+    source: "egprod_reaction.py energy_activation = -40961.36 J/mol"
+    conceptual_basis: null
+    validity_condition: "Reproducing IDAES/Fogler-fitted A,Ea pair"
+    failure_mode: "Sign flip destroys conversion parity"
+    verification_status: "verified"
+  - id: "A8"
+    description: "Polymer MoM / gel / glass / initiator efficiency not applicable"
+    type: "explicit"
+    category: "kinetic"
+    sensitivity: "low"
+    source: "Non-polymer liquid reaction; schema degradation policy"
+    conceptual_basis: "[[Method of Moments]]"
+    validity_condition: "Always for this benchmark"
+    failure_mode: "N/A"
+    verification_status: "verified"
+  - id: "A9"
+    description: "OCFE Lagrange-Radau + IPOPT replaces IDAES finite-difference BACKWARD (20 FE)"
+    type: "explicit"
+    category: "numerical"
+    sensitivity: "medium"
+    source: "User engineering constraints"
+    conceptual_basis: "[[正交配置法 (OC) 理论]]"
+    validity_condition: "Sufficient nfe/ncp for X within 1e-3 of 0.90"
+    failure_mode: "Under-resolved collocation → conversion/duty error"
+    verification_status: "unverified"
+  - id: "A10"
+    description: "Jacket U_ht/T_j calibrated to match IDAES free heat_duty optimum (not taken from source files)"
+    type: "implicit"
+    category: "thermal"
+    sensitivity: "high"
+    source: "case_specification.md §5"
+    conceptual_basis: "[[管式反应器对流传热]]"
+    validity_condition: "After calibration against Σduty and X=0.90"
+    failure_mode: "Wrong U_ht/T_j → wrong T(z) → wrong X"
+    verification_status: "flagged_for_review"
