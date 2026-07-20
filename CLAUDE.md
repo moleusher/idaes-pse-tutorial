@@ -51,3 +51,35 @@ Each case lives in its own directory with a standard modular layout:
 - Discretization: OCFE Lagrange–Radau via `pyomo.dae.collocation`
 - State basis: molar flows (not concentrations); constant density unless specified otherwise
 - All scientific parameters must be traceable to source (paper section / table / equation)
+
+## Reusable Workflows (`.claude/workflows/`)
+
+Persistent multi-agent workflow scripts for common PSE tasks. Invoke via `/workflow <name>` or `Workflow({name: "<name>"})`.
+
+| Workflow | Purpose | When to Use |
+|----------|---------|-------------|
+| `idaes-tutorial-build` | Fan-out IDAES API research → build self-contained .ipynb tutorial → verify against reference | Creating IDAES tutorial notebooks for reactor cases |
+| `idaes-api-research` | Parallel read of IDAES property/reaction/unit-model source files → exact config_dict | Understanding IDAES GenericParameterBlock, GenericReactionParameterBlock, CSTR/PFR/Mixer APIs |
+
+### Key IDAES Lessons Learned (from cstrpfrinseries tutorial build)
+
+1. **IDAES unit models don't expose `heat_transfer_coefficient`/`coolant_temperature`** — `has_heat_transfer=True` creates a bare `heat` Var on the control volume. Users must add custom `Q = UA*(Tcool - T)` constraints. For exact 1e-6 matching with pure-Pyomo, prefer **manual reactor equations inside FlowsheetBlock**.
+2. **PFR energy balance needs `/cp_flow` scaling** — `dT/dnu * cp_flow == (heat_gen - heat_rem) * V_total / cp_flow`, NOT `* V_total`. The `/cp_flow` prevents DAE stiffness when total flow approaches zero.
+3. **Use `FpcTP`** (not `FTPx`) for single-phase liquid systems — simpler indexing: `flow_mol_phase_comp[t, phase, comp]`.
+4. **CSTR optimization needs `Var`** (not `Param`) — declare volume as `Var(bounds=...)` then `fix()` for square solve, `unfix()` for optimization.
+5. **Pipe 1e-6 verification into CI** — always run all 13 key metrics against reference at full precision.
+
+### Notebook generation pattern
+
+```bash
+# Generate notebook from builder script
+PYTHONPATH=src /home/admin/miniconda3/envs/pse/bin/python tutorial/ipynb/build_notebook.py
+
+# Execute and verify
+PYTHONPATH=src /home/admin/miniconda3/envs/pse/bin/python -c "
+import nbformat, subprocess
+nb = nbformat.read('output.ipynb', as_version=4)
+code = '\n\n'.join(c.source for c in nb.cells if c.cell_type == 'code')
+# ... run and diff against reference
+"
+```
