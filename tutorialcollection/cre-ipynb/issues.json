@@ -1,0 +1,208 @@
+{
+  "meta": {
+    "version": "0.1.0",
+    "created_at": "2026-07-20T09:45:00Z",
+    "source": "CSTR+PFR tutorial → batch pipeline gap analysis",
+    "repo": "moleusher/idaes-pse-tutorial"
+  },
+  "progress": {
+    "total": 6,
+    "completed": 0,
+    "verified": 0,
+    "blocked": 0,
+    "in_progress": 0,
+    "planned": 6,
+    "completion_pct": 0,
+    "last_updated": "2026-07-20T09:45:00Z",
+    "current_phase": "Phase 0: Gap Fixes"
+  },
+  "issues": [
+    {
+      "id": "TUT-001",
+      "title": "[S1/S4] Missing IDAES Flowsheet Visualization section in propenedimer.ipynb",
+      "severity": "HIGH",
+      "category": "gap",
+      "description": "The current propenedimer.ipynb lacks a dedicated flowsheet visualization section. Section 1 has a Mermaid diagram but no programmatic IDAES-style flowsheet topology display.\n\nOptions evaluated:\n| Method | Inline in Jupyter Lab | Requirement |\n|--------|:---:|---|\n| Mermaid diagram | YES | Jupyter Lab mermaid extension (already in notebook) |\n| IFV (idaes_ui.fv.visualize) | NO | Launches separate web app + browser; screenshot mode produces static PNG |\n| IFV screenshot PNG | YES (static) | idaes_ui installed + proper IDAES unit models with Arcs |\n| networkx + matplotlib | YES | networkx (zero extra deps) |\n| Graphviz via pyomo | YES | graphviz binary required |\n\n**Decision:** Add Section 4a (after Flowsheet Construction): use networkx + matplotlib to auto-generate flowsheet topology graph from model Arc/Port structure. Also add sidebar note: 'For interactive visualization, install idaes_ui and call m.fs.visualize()'.\n\nThe networkx approach reads m.fs component tree, extracts Var/Constraint connectivity, and draws a directed graph with nodes (Feed, CSTR, Mixer, PFR) and edges (material streams with labels showing key species flows). This works with our manual-equation approach (doesn't need IDAES unit models) and renders inline in Jupyter Lab.",
+      "location": "idaes_examples/cstrpfrinseries/ipynb/propenedimer.ipynb (new Section 4a)",
+      "spec_ref": "gap_analysis_and_implementation_plan.md §1 (Architecture Gap: Pure Pyomo -> IDAES) + idaes_ui.fv.visualize API",
+      "mvp_scope": "MVP",
+      "phase": "Phase 0",
+      "step": "S1",
+      "priority": "P1",
+      "labels": [
+        "tutorial",
+        "severity:HIGH",
+        "category:gap",
+        "priority:P1",
+        "status:todo",
+        "case:cstrpfrinseries"
+      ],
+      "depends_on": [],
+      "solver_layer": null,
+      "status": {
+        "state": "planned",
+        "notes": [
+          "2026-07-20: IFV (idaes_ui.fv.visualize) confirmed as desktop app, not Jupyter widget.",
+          "2026-07-20: Decision: networkx + matplotlib for inline flowsheet graph."
+        ]
+      }
+    },
+    {
+      "id": "TUT-002",
+      "title": "[S1/S4] Add IFV screenshot fallback to notebook — static PNG from idaes_ui",
+      "severity": "MEDIUM",
+      "category": "enhancement",
+      "description": "As a complement to the networkx graph (TUT-001), add an optional cell that generates a professional IFV flowsheet diagram via idaes_ui.fv.visualize() in screenshot mode.\n\nThis cell is guarded by a try/except ImportError check for idaes_ui. If installed, it constructs a minimal IDAES-standards-compliant model (CSTR + Mixer + PFR with proper Arcs + Feed sources) and calls visualize() with screenshot=True to produce a PNG that is then displayed inline via IPython.display.Image.\n\nThe purpose is to show students what the IFV output looks like, even though it can't be interacted with inline in Jupyter Lab.\n\nNote: this requires a SEPARATE model construction (different from the manual-equation model used for computation) because IFV needs standard IDAES unit models + Arc connections to auto-detect topology.",
+      "location": "idaes_examples/cstrpfrinseries/ipynb/propenedimer.ipynb (new optional cell after Section 4a)",
+      "spec_ref": "idaes_ui.fv.visualize(screenshot=True, browser=False) + IDAES CSTR/Mixer/PFR/Feed unit models + pyomo.network.Arc",
+      "mvp_scope": "enhancement",
+      "phase": "Phase 0",
+      "step": "S1",
+      "priority": "P2",
+      "labels": [
+        "tutorial",
+        "severity:MEDIUM",
+        "category:enhancement",
+        "priority:P2",
+        "status:todo",
+        "case:cstrpfrinseries"
+      ],
+      "depends_on": [
+        "TUT-001"
+      ],
+      "solver_layer": null,
+      "status": {
+        "state": "planned",
+        "notes": [
+          "2026-07-20: IFV screenshot mode confirmed working with idaes_ui 0.25.10."
+        ]
+      }
+    },
+    {
+      "id": "TUT-003",
+      "title": "[S3] Refactor build_notebook.py into parameterized builder.py — eliminate hardcoded values",
+      "severity": "HIGH",
+      "category": "refactor",
+      "description": "The current build_notebook.py hardcodes all operating parameters (FEED, V_CSTR, UA_CSTR, etc.) inline. This blocks batch generation across cases. The parameterized builder.py in .claude/skills/idaes-tutorial/builder.py is a skeleton — it needs completion to match build_notebook.py's full notebook generation capability.\n\nRequired changes:\n1. Replace all hardcoded constants with params dict lookups\n2. Replace all hardcoded reference values with ref dict lookups\n3. Auto-discover component names from STOICHIOMETRY keys\n4. Generate all 10 notebook sections dynamically from params + ref\n5. Support per-case template overrides (e.g., isothermal vs jacket energy balance)\n6. Pass all pytest tests from test_model.py pattern\n\nThe completed builder.py becomes the single source of truth — build_notebook.py becomes a thin wrapper that calls builder.generate_notebook().",
+      "location": ".claude/skills/idaes-tutorial/builder.py",
+      "spec_ref": "builder.py (parameterized CLI) + build_notebook.py (proven full implementation, 778 lines) + batch-mode-proposal.md §4-5",
+      "mvp_scope": "MVP",
+      "phase": "Phase 1",
+      "step": "S3",
+      "priority": "P0",
+      "labels": [
+        "tutorial",
+        "severity:HIGH",
+        "category:refactor",
+        "priority:P0",
+        "status:todo",
+        "skill:idaes-tutorial"
+      ],
+      "depends_on": [],
+      "solver_layer": null,
+      "status": {
+        "state": "planned",
+        "notes": [
+          "2026-07-20: builder.py skeleton exists. Needs full 10-section generation from params/ref dicts.",
+          "2026-07-20: build_notebook.py (778 lines, 18 cells) is the proven reference implementation."
+        ]
+      }
+    },
+    {
+      "id": "TUT-004",
+      "title": "[S5/S6] Batch verification harness — execute all notebooks and diff against reference",
+      "severity": "HIGH",
+      "category": "new",
+      "description": "Create a CI-ready verification harness that:\n1. Discovers all ipynb/tutorial.ipynb files in idaes_examples/*/\n2. Extracts and concatenates code cells\n3. Executes as a single Python script\n4. Parses stdout for key metrics (conversion, temperatures, flows, atom balance)\n5. Compares against reference values stored in each case's configs/forward_simulation.yaml\n6. Reports PASS/FAIL per case with max deviation and specific failing metrics\n7. Outputs a machine-readable JSON report (verification_report.json)\n\nThis is the verification engine for both local development (--verify flag in builder.py) and CI (GitHub Actions workflow).\n\nReference values are extracted by running the pure-Pyomo reference simulation (src/<pkg>/runner.py with configs/forward_simulation.yaml) and capturing 13 key metrics: cstr_T, cstr_F (4 values), cstr_Q, mix_T, pfr_T_out, pfr_F_out (4 values), conversion, atom_balance_error.\n\nAcceptance criteria: max absolute deviation < 1e-6 for all metrics.",
+      "location": ".claude/skills/idaes-tutorial/verify.py (new file)",
+      "spec_ref": "builder.py --verify flag + batch-mode-proposal.md §4 Phase 3 + propenedimer.ipynb reference results (max err 6.26e-10)",
+      "mvp_scope": "MVP",
+      "phase": "Phase 1",
+      "step": "S5",
+      "priority": "P0",
+      "labels": [
+        "tutorial",
+        "severity:HIGH",
+        "category:new",
+        "priority:P0",
+        "status:todo",
+        "ci"
+      ],
+      "depends_on": [
+        "TUT-003"
+      ],
+      "solver_layer": null,
+      "status": {
+        "state": "planned",
+        "notes": [
+          "2026-07-20: Single-case verification proven (PASS, 6.26e-10). Need batch wrapper.",
+          "2026-07-20: 13-key-metric verification protocol defined and tested."
+        ]
+      }
+    },
+    {
+      "id": "TUT-005",
+      "title": "[Case 2] PFR Ethylene Glycol tutorial — gap analysis + notebook generation",
+      "severity": "CRITICAL",
+      "category": "new",
+      "description": "Build the second tutorial in the batch pipeline: Ethylene Glycol PFR (EO + H2O -> EG, H2SO4 catalyst).\n\nPre-existing assets:\n- src/eg_pfr/ (full pure-Pyomo implementation: kinetics, balances, properties, model, runner, config)\n- configs/ (4 YAML: isothermal_reference, jacket_example, jacket_calibration, jacket_calibration_nfe40)\n- case_specification.md (detailed: species, stoichiometry, kinetics params, energy balance, geometry)\n- idaes_plug_flow_reactor_doc/ (existing IDAES notebook + property/reaction packages — reference material)\n- tests/ (4 test files, all passing)\n\nMissing (need creation):\n1. caseinstruction/instruction-01.md — Fogler-style narrative for EG PFR\n2. ipynb/plan/gap_analysis_and_implementation_plan.md — notebook structure plan\n\nKey differences from Case 1 (cstrpfrinseries):\n- Single PFR only (no CSTR, no Mixer)\n- Pseudo-first-order kinetics: r = k * C_EO (not second-order)\n- Negative Ea: k = 1.5638e-9 * exp(+40961.36/RT) — k DECREASES with T\n- Real chemical species (EO, H2O, EG, H2SO4) with Perrys/RPP4 physical properties\n- Geometry-based coordinate: z in [0, 5.0] m (not normalized volume)\n- Two thermal modes: isothermal + jacket\n- Catalyst (H2SO4) with stoichiometric coefficient 0\n- Existing IDAES notebook for code reference\n\nNotebook sections: Problem Statement, Imports & Perrys Properties, IDAES Flowsheet, Isothermal Solve, Jacket Solve & Hot-Spot, Profiles (T, X, rates vs z), Stream Table, Optimization (minimize L for target X), Summary.\n\nTarget: self-contained .ipynb, < 100K tokens, 1e-6 accuracy vs pure-Pyomo reference.",
+      "location": "idaes_examples/pfr-config/ (new files: caseinstruction/instruction-01.md, ipynb/plan/gap_analysis*.md, ipynb/ethylene_glycol_pfr.ipynb)",
+      "spec_ref": "case_specification.md + reaction_config.yaml + egprod_ideal.py + egprod_reaction.py + plug_flow_reactor_doc.ipynb + batch-mode-proposal.md §3",
+      "mvp_scope": "MVP",
+      "phase": "Phase 1",
+      "step": "S1",
+      "priority": "P0",
+      "labels": [
+        "tutorial",
+        "severity:CRITICAL",
+        "category:new",
+        "priority:P0",
+        "status:todo",
+        "case:pfr-config"
+      ],
+      "depends_on": [
+        "TUT-003"
+      ],
+      "solver_layer": null,
+      "status": {
+        "state": "planned",
+        "notes": [
+          "2026-07-20: All pre-existing assets inventoried. Case ready for gap analysis + notebook generation.",
+          "2026-07-20: Key risk: real Perrys/RPP4 properties require builder.py to support non-Constant property methods."
+        ]
+      }
+    },
+    {
+      "id": "TUT-006",
+      "title": "[CI] GitHub Actions workflow — verify all tutorials on push/PR",
+      "severity": "MEDIUM",
+      "category": "new",
+      "description": "Create .github/workflows/tutorial-verify.yml that runs on every push and PR.\n\nWorkflow steps:\n1. Checkout repo\n2. Set up conda environment pse (or install deps: pyomo, idaes-pse, ipopt, nbformat, pandas, matplotlib)\n3. Run verification harness (TUT-004): for each ipynb/tutorial.ipynb in idaes_examples/*/\n   a. Extract code cells\n   b. Execute as Python script\n   c. Parse key metrics from stdout\n   d. Compare against reference values from configs/forward_simulation.yaml\n   e. Report PASS/FAIL\n4. Upload verification_report.json as artifact\n5. Fail the workflow if any case exceeds 1e-6 tolerance\n\nEnvironment:\n- Python: 3.10\n- IPOPT: available via conda (conda-forge)\n- Key packages: pyomo, idaes-pse, nbformat, pandas, matplotlib, numpy\n\nThis ensures every tutorial stays in sync with its reference implementation as the codebase evolves.",
+      "location": ".github/workflows/tutorial-verify.yml (new file)",
+      "spec_ref": "builder.py --verify + TUT-004 (batch verification harness) + propenedimer.ipynb (proven 1e-6 verification protocol)",
+      "mvp_scope": "MVP",
+      "phase": "Phase 2",
+      "step": "S6",
+      "priority": "P1",
+      "labels": [
+        "tutorial",
+        "severity:MEDIUM",
+        "category:new",
+        "priority:P1",
+        "status:todo",
+        "ci"
+      ],
+      "depends_on": [
+        "TUT-004"
+      ],
+      "solver_layer": null,
+      "status": {
+        "state": "planned",
+        "notes": [
+          "2026-07-20: Single-case verification proven. CI workflow is mechanical extension.",
+          "2026-07-20: Needs IPOPT in CI environment — conda-forge has ipopt package."
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+# Milestones for idaes-pse-tutorial
+milestones:
+  - title: "Phase 0: Gap Fixes"
+    description: "Fix missing flowsheet visualization in cstrpfrinseries notebook. Add networkx graph + IFV screenshot fallback."
+    due_on: "2026-07-27T00:00:00Z"
+    state: "open"
+
+  - title: "Phase 1: Batch Pipeline"
+    description: "Parameterize builder.py, create verification harness (verify.py), build Case 2 (PFR Ethylene Glycol)."
+    due_on: "2026-08-03T00:00:00Z"
+    state: "open"
+
+  - title: "Phase 2: CI & Polish"
+    description: "GitHub Actions CI workflow for automated tutorial verification on push/PR."
+    due_on: "2026-08-10T00:00:00Z"
+    state: "open"
