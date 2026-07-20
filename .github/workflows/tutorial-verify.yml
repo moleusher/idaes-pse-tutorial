@@ -1,0 +1,69 @@
+name: Tutorial Verification
+
+on:
+  push:
+    paths:
+      - 'idaes_examples/**'
+      - '.claude/skills/idaes-tutorial/**'
+  pull_request:
+    paths:
+      - 'idaes_examples/**'
+      - '.claude/skills/idaes-tutorial/**'
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Verify Tutorial Notebooks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {{0}}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Conda
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          auto-activate-base: false
+          activate-environment: pse
+          environment-file: environment.yml
+          python-version: '3.10'
+
+      - name: Install IPOPT
+        run: |
+          conda install -y -c conda-forge ipopt
+
+      - name: Install IDAES extensions
+        run: |
+          idaes get-extensions --extra ipopt
+
+      - name: Verify tutorials
+        run: |
+          PYTHONPATH=src python .claude/skills/idaes-tutorial/verify.py \
+            --cases-dir idaes_examples \
+            --tolerance 1e-3 \
+            --output verification_report.json
+
+      - name: Upload verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-report
+          path: verification_report.json
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f verification_report.json ]; then
+            python -c "
+import json
+with open('verification_report.json') as f:
+    r = json.load(f)
+print(f'Passed: {r[\"passed\"]}/{r[\"total\"]}')
+for res in r['results']:
+    s = 'PASS' if res['passed'] else 'FAIL'
+    print(f'  {s}  {res[\"notebook\"]}  (max dev: {res[\"max_deviation\"]:.2e})')
+"
+          fi

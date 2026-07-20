@@ -1,0 +1,47 @@
+# Calibration: find PFR volumetric Ua such that X_A = 0.90 with fixed geometry
+feed:
+  flow_mol_s:
+    A: 5.0
+    B: 3.0
+    C: 0.0
+    D: 0.0
+  temperature_K: 300.0
+  pressure_Pa: 100000.0
+
+cstr:
+  volume_m3: 0.5
+  volume_initial_m3: 0.5
+  UA_W_K: 2000.0
+  coolant_temperature_K: 320.0
+
+mixer:
+  B_injection_flow_mol_s: 2.0
+  B_injection_temperature_K: 300.0
+
+pfr_geometry:
+  volume_m3: 3.0
+  volume_initial_m3: 3.0
+  length_m: 3.0
+
+thermal:
+  mode: jacket
+  jacket_temperature_K: 350.0
+  heat_transfer_coefficient_W_m3_K: 1000.0  # initial guess
+  calibrate_U: true
+  U_bounds_W_m3_K: [100.0, 100000.0]
+
+discretization:
+  method: ocfe
+  nfe: 20
+  ncp: 3
+  scheme: LAGRANGE-RADAU
+
+solver:
+  name: ipopt
+  tee: false
+  options:
+    tol: 1.0e-8
+    max_iter: 2000
+
+target_conversion: 0.90
+constant_density: true

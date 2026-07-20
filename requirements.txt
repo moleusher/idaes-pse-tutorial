@@ -1,9 +1,49 @@
 # PSE case library — base dependencies
 # Python >=3.10 required
+# Install: pip install -r requirements.txt
 
-# Modeling & optimization
-pyomo>=6.7
+# ==========================================================================
+# Modeling & optimization (core)
+# ==========================================================================
+pyomo>=6.10
 pyyaml>=6.0
 
-# Testing (optional: pip install -r requirements-dev.txt)
+# ==========================================================================
+# IDAES process systems engineering
+# ==========================================================================
+idaes-pse>=2.12
+
+# ==========================================================================
+# Scientific computing
+# ==========================================================================
+numpy>=1.26
+scipy>=1.11
+pandas>=2.0
+sympy>=1.12
+
+# ==========================================================================
+# Visualization & plotting
+# ==========================================================================
+matplotlib>=3.8
+networkx>=3.3
+
+# ==========================================================================
+# Jupyter notebook support
+# ==========================================================================
+nbformat>=5.10
+jupyter>=1.0
+
+# ==========================================================================
+# Testing
+# ==========================================================================
 pytest>=8.0
+
+# ==========================================================================
+# Optional: IFV interactive flowsheet visualization
+# Install separately due to system dependency requirements:
+#   pip install idaes-ui playwright
+#   playwright install chromium
+#   playwright install-deps chromium   # requires sudo
+# ==========================================================================
+# idaes-ui>=0.25
+# playwright>=1.60
