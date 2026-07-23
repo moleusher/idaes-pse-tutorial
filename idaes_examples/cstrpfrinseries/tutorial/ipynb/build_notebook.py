@@ -143,6 +143,26 @@ def cstr_heat_generation(C_A, C_B, C_C, T, V_cstr):
 print("Imports and rate functions ready.")
 """)
 
+# ---- Environment check (inserted after imports) ----
+code(r"""# ---- Environment check: LD_LIBRARY_PATH for Chromium ----
+# Should be set in kernel.json; verify it's present.
+ld_path = os.environ.get('LD_LIBRARY_PATH', '')
+if '/home/admin/miniconda3/lib' in ld_path:
+    print(f"✅ LD_LIBRARY_PATH OK: {ld_path}")
+else:
+    # Fallback: set it manually (needed if kernel.json not configured)
+    conda_lib = os.path.expanduser('/home/admin/miniconda3/lib')
+    os.environ['LD_LIBRARY_PATH'] = conda_lib
+    print(f"⚠️  LD_LIBRARY_PATH was not set; added fallback: {conda_lib}")
+
+# Quick smoke test: can we import playwright?
+try:
+    from playwright.sync_api import sync_playwright
+    print("✅ playwright import OK")
+except ImportError as e:
+    print(f"❌ playwright not available: {e}")
+""")
+
 # ---- Section 3: Property Package ----
 md("""## 3. IDAES Property Package Configuration
 
@@ -360,6 +380,244 @@ m.fs.cstr_V.fix()
 
 n_vars = len(list(m.component_data_objects(Var, active=True)))
 print(f"Model: {n_vars} variables, DOF = {degrees_of_freedom(m)}  (expect 0)")
+""")
+
+# ---- Section 4a: Flowsheet Topology (networkx) ----
+md("""## 4a. Flowsheet Topology Visualization
+
+The three-unit flowsheet topology — **Feed → CSTR → Mixer → PFR** with cold B side-injection — is shown below as a `networkx` directed graph. This is a lightweight inline diagram for quick reference.
+
+> **For a professional PFD with real IDAES unit icons (CSTR/PFR/Mixer)**, see **Section 4b** below — it uses `idaes_ui` + Playwright + Chromium to generate a production-quality flowsheet diagram inline in Jupyter.""")
+
+code(r"""import networkx as nx
+
+# ---- Build flowsheet topology graph ----
+G = nx.DiGraph(name="CSTR+PFR_Series")
+
+# Position nodes left-to-right (Feed -> CSTR -> Mixer -> PFR) + side injection
+positions = {
+    "Feed":   (0.0, 1.0),
+    "CSTR":   (1.0, 1.0),
+    "Mixer":  (2.0, 1.0),
+    "PFR":    (3.0, 1.0),
+    "B Cold\nInjection": (2.0, 2.0),  # side feed into Mixer
+}
+
+for node, pos in positions.items():
+    G.add_node(node, pos=pos)
+
+# Edges with stream labels from operating specifications
+G.add_edge("Feed", "CSTR",
+           label=f"A={FEED['A']:.1f}, B={FEED['B']:.1f} mol/s\nT={T_FEED:.0f} K")
+G.add_edge("CSTR", "Mixer",
+           label=f"A,B,C,D\n≈ {sum(FEED.values()):.0f} mol/s total\nT≈{T_FEED+30:.0f} K (est.)")
+G.add_edge("B Cold\nInjection", "Mixer",
+           label=f"B={B_INJ:.1f} mol/s\nT={T_INJ:.0f} K")
+G.add_edge("Mixer", "PFR",
+           label=f"A,B,C,D\n≈ {sum(FEED.values())+B_INJ:.0f} mol/s total\nT≈324 K (est.)")
+
+# ---- Draw ----
+fig, ax = plt.subplots(figsize=(11, 5))
+
+node_colors = ["#a8e6cf", "#ffd3b6", "#dcedc1", "#ffaaa5", "#d5e8d4"]
+node_labels = {n: n for n in G.nodes()}
+
+nx.draw_networkx_nodes(G, positions, node_color=node_colors,
+                       node_size=3500, node_shape="s", edgecolors="#333333",
+                       linewidths=1.5, ax=ax)
+nx.draw_networkx_labels(G, positions, node_labels,
+                        font_size=10, font_weight="bold", ax=ax)
+nx.draw_networkx_edges(G, positions, edge_color="#555555",
+                       arrows=True, arrowsize=22, width=2.0,
+                       connectionstyle="arc3,rad=0.05", ax=ax)
+
+edge_labels = {(u, v): d["label"] for u, v, d in G.edges(data=True)}
+nx.draw_networkx_edge_labels(G, positions, edge_labels=edge_labels,
+                             font_size=8, label_pos=0.5, ax=ax,
+                             bbox=dict(boxstyle="round,pad=0.2",
+                                       fc="white", ec="none", alpha=0.85))
+
+ax.set_title("CSTR + PFR In-Series: Flowsheet Topology",
+             fontsize=14, fontweight="bold")
+ax.set_xlim(-0.5, 3.8)
+ax.set_ylim(0.3, 2.5)
+ax.axis("off")
+plt.tight_layout()
+plt.show()
+print("Flowsheet topology graph rendered (networkx + matplotlib).")
+""")
+
+# ---- Section 4b: IDAES PFD (idaes_ui + Playwright) ----
+md("""## 4b. IDAES PFD 流程图（Playwright + Chromium）
+
+使用 IDAES 真实单元模型（CSTR/PFR/Mixer）生成专业工艺流程图。
+
+> **前提**: `idaes_ui` + `playwright` + Chromium + 系统依赖已配置。
+> kernel.json 已预设 `LD_LIBRARY_PATH`，上方环境检查 cell 已验证。""")
+
+code(r"""# ---- IDAES PFD: CSTR → Mixer → PFR 流程图 ----
+# 使用 IDAES UI (idaes_ui) + Playwright + Chromium 生成专业 PFD。
+# LD_LIBRARY_PATH 由 kernel.json 预设，此处仅做 fallback。
+
+import os as _os, time as _time
+_conda_lib = _os.path.expanduser('/home/admin/miniconda3/lib')
+if _conda_lib not in _os.environ.get('LD_LIBRARY_PATH', ''):
+    _os.environ['LD_LIBRARY_PATH'] = (
+        _conda_lib + ':' + _os.environ.get('LD_LIBRARY_PATH', '')
+        if _os.environ.get('LD_LIBRARY_PATH') else _conda_lib
+    )
+
+# Ensure output directory exists
+_pfd_dir = _os.path.join(_os.getcwd(), 'output')
+_os.makedirs(_pfd_dir, exist_ok=True)
+
+try:
+    from idaes_ui.fv import visualize
+    from IPython.display import Image as IPyImage, display as ipy_display
+
+    from pyomo.network import Arc
+    from idaes.core import FlowsheetBlock
+    from idaes.models.unit_models import Feed, Product, CSTR, PFR
+    from idaes.models.unit_models.mixer import Mixer as IDAESMixer
+    from idaes.models.properties.modular_properties.base.generic_reaction import (
+        GenericReactionParameterBlock, ConcentrationForm)
+    from idaes.models.properties.modular_properties.reactions.dh_rxn import constant_dh_rxn
+    from idaes.models.properties.modular_properties.reactions.rate_constant import arrhenius
+    from idaes.models.properties.modular_properties.reactions.rate_forms import power_law_rate
+
+    # Property config with enthalpy data for Feed block compatibility
+    def _viz_comp():
+        return {
+            "type": Component,
+            "dens_mol_liq_comp": Constant,
+            "cp_mol_liq_comp":   Constant,
+            "enth_mol_liq_comp": Constant,
+            "parameter_data": {
+                "dens_mol_liq_comp_coeff":  (RHO, pyunits.mol/pyunits.m**3),
+                "cp_mol_liq_comp_coeff":    (CP,  pyunits.J/pyunits.mol/pyunits.K),
+                "enth_mol_liq_comp_coeff":  (0.0, pyunits.J/pyunits.mol),
+                "enth_mol_form_liq_comp_ref": (0.0, pyunits.J/pyunits.mol),
+            },
+        }
+
+    viz_prop_config = {
+        "components": {c: _viz_comp() for c in COMPS},
+        "phases": {"Liq": {"type": LiquidPhase, "equation_of_state": Ideal}},
+        "base_units": {"time": pyunits.s, "length": pyunits.m, "mass": pyunits.kg,
+                       "amount": pyunits.mol, "temperature": pyunits.K},
+        "state_definition": FpcTP,
+        "state_bounds": {
+            "flow_mol_phase_comp": (0, 100, 1000, pyunits.mol/pyunits.s),
+            "temperature":         (273.15, 300, 500, pyunits.K),
+            "pressure":            (1e4, 1e5, 1e6, pyunits.Pa),
+        },
+        "pressure_ref":    (1e5, pyunits.Pa),
+        "temperature_ref": (T_REF, pyunits.K),
+    }
+
+    # Minimal reaction config (dummy kinetics to satisfy CSTR/PFR API)
+    viz_rxn_config = {
+        "base_units": {"time": pyunits.s, "length": pyunits.m, "mass": pyunits.kg,
+                       "amount": pyunits.mol, "temperature": pyunits.K},
+        "rate_reactions": {
+            "R1": {
+                "stoichiometry": {("Liq","A"): -1, ("Liq","B"): -1,
+                                  ("Liq","C"): 1, ("Liq","D"): 0},
+                "heat_of_reaction": constant_dh_rxn,
+                "rate_constant": arrhenius,
+                "rate_form": power_law_rate,
+                "concentration_form": ConcentrationForm.molarity,
+                "parameter_data": {
+                    "arrhenius_const": (1.5e5, pyunits.m**3/pyunits.mol/pyunits.s),
+                    "energy_activation": (45000, pyunits.J/pyunits.mol),
+                    "dh_rxn_ref": (-55000, pyunits.J/pyunits.mol),
+                },
+            },
+        },
+    }
+
+    viz_m = ConcreteModel(name="CSTR_PFR_IFV")
+    viz_m.fs = FlowsheetBlock(dynamic=False)
+    viz_m.fs.properties = GenericParameterBlock(**viz_prop_config)
+    viz_m.fs.reactions = GenericReactionParameterBlock(
+        property_package=viz_m.fs.properties, **viz_rxn_config)
+
+    # Feed source
+    viz_m.fs.feed = Feed(property_package=viz_m.fs.properties)
+    viz_m.fs.feed.properties[0].flow_mol_phase_comp["Liq","A"].fix(FEED["A"])
+    viz_m.fs.feed.properties[0].flow_mol_phase_comp["Liq","B"].fix(FEED["B"])
+    viz_m.fs.feed.properties[0].flow_mol_phase_comp["Liq","C"].fix(0.0)
+    viz_m.fs.feed.properties[0].flow_mol_phase_comp["Liq","D"].fix(0.0)
+    viz_m.fs.feed.properties[0].temperature.fix(T_FEED)
+    viz_m.fs.feed.properties[0].pressure.fix(1e5)
+
+    # CSTR -- real IDAES unit model
+    viz_m.fs.cstr = CSTR(property_package=viz_m.fs.properties,
+                         reaction_package=viz_m.fs.reactions)
+
+    # Side B injection
+    viz_m.fs.b_inj = Feed(property_package=viz_m.fs.properties)
+    viz_m.fs.b_inj.properties[0].flow_mol_phase_comp["Liq","A"].fix(0.0)
+    viz_m.fs.b_inj.properties[0].flow_mol_phase_comp["Liq","B"].fix(B_INJ)
+    viz_m.fs.b_inj.properties[0].flow_mol_phase_comp["Liq","C"].fix(0.0)
+    viz_m.fs.b_inj.properties[0].flow_mol_phase_comp["Liq","D"].fix(0.0)
+    viz_m.fs.b_inj.properties[0].temperature.fix(T_INJ)
+    viz_m.fs.b_inj.properties[0].pressure.fix(1e5)
+
+    # Mixer
+    viz_m.fs.mixer = IDAESMixer(property_package=viz_m.fs.properties,
+                                num_inlets=2, inlet_list=["cstr_out", "b_inj"])
+
+    # PFR -- real IDAES unit model
+    viz_m.fs.pfr = PFR(property_package=viz_m.fs.properties,
+                       reaction_package=viz_m.fs.reactions,
+                       has_equilibrium_reactions=False,
+                       has_heat_of_reaction=False,
+                       has_heat_transfer=False,
+                       has_pressure_change=False,
+                       transformation_method="dae.finite_difference",
+                       transformation_scheme="BACKWARD",
+                       finite_elements=5)
+
+    # Product sink
+    viz_m.fs.prod = Product(property_package=viz_m.fs.properties)
+
+    # Arcs: Feed → CSTR → Mixer(cstr_out) | B_inj → Mixer(b_inj) | Mixer → PFR → Product
+    viz_m.fs.arc01 = Arc(source=viz_m.fs.feed.outlet,
+                         destination=viz_m.fs.cstr.inlet)
+    viz_m.fs.arc12 = Arc(source=viz_m.fs.cstr.outlet,
+                         destination=viz_m.fs.mixer.cstr_out)
+    viz_m.fs.arc_bm = Arc(source=viz_m.fs.b_inj.outlet,
+                          destination=viz_m.fs.mixer.b_inj)
+    viz_m.fs.arc23 = Arc(source=viz_m.fs.mixer.outlet,
+                         destination=viz_m.fs.pfr.inlet)
+    viz_m.fs.arc34 = Arc(source=viz_m.fs.pfr.outlet,
+                         destination=viz_m.fs.prod.inlet)
+
+    # Generate screenshot via Playwright + Chromium
+    result = visualize(viz_m.fs, name="CSTR_PFR", browser=False,
+                       screenshot=True, quiet=True)
+    _time.sleep(3)
+    saved = result.save_diagram(
+        "cstr_pfr_flowsheet", image_type="png",
+        screenshot_save_to=_pfd_dir,   # explicit output dir
+    )
+    _time.sleep(1)
+
+    png_path = saved.get("diagram_saved_path") if saved else None
+    if png_path and _os.path.exists(png_path):
+        ipy_display(IPyImage(png_path))
+        print(f"✅ IDAES PFD: {png_path} ({_os.path.getsize(png_path)} bytes)")
+    else:
+        print("⚠️  PFD image not found — check Playwright/Chromium setup")
+
+except ImportError as e:
+    print(f"⚠️  Missing package: {e}")
+    print("   Install: pip install idaes_ui playwright && playwright install chromium")
+except Exception as e:
+    print(f"⚠️  PFD generation failed: {type(e).__name__}: {e}")
+    print("   The computational results are unaffected.")
+    print("   (Section 4a networkx graph is the lightweight fallback.)")
 """)
 
 # ---- Section 5: Initialization ----
